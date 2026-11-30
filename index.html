@@ -80,6 +80,31 @@
   .exp .x:hover{color:var(--red)}
   .empty{color:var(--muted);font-style:italic;font-size:13px;padding:12px 0}
   .donut-wrap{display:flex;justify-content:center;margin:10px 0}
+  .pbar{height:6px;background:var(--line);border-radius:4px;margin-top:5px;overflow:hidden}
+  .pbar>span{display:block;height:100%;border-radius:4px}
+  .sub{font-size:11px;color:var(--muted);margin:16px 0 8px;text-transform:uppercase;letter-spacing:.5px;font-weight:700;border-top:1px solid var(--line);padding-top:14px}
+  .search{width:100%;margin-bottom:10px}
+  .exp .meta{color:var(--muted);font-size:11px;margin-left:17px}
+  .rec{display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:6px 0;border-bottom:1px solid var(--line)}
+  .rec .x{cursor:pointer;color:var(--muted);font-weight:700;padding:0 6px}
+  .rec .x:hover{color:var(--red)}
+  .section{margin-top:20px}
+  .btn.block{width:100%;margin-top:6px}
+  .goal{margin-bottom:16px}
+  .goal .gt{display:flex;justify-content:space-between;font-size:14px;margin-bottom:2px}
+  .goal .gt b{color:var(--gold)}
+  .goal .gs{font-size:12px;color:var(--muted);margin-bottom:4px}
+  .goal .ga{display:flex;gap:6px;margin-top:6px}
+  .hist-row{display:flex;align-items:center;gap:10px;font-size:12px;margin:8px 0}
+  .hist-row .hl{width:92px;flex-shrink:0;color:var(--txt)}
+  .hist-row .hbars{flex:1;min-width:0}
+  .hist-row .hb{height:9px;border-radius:3px;margin:2px 0;min-width:2px}
+  .hist-row .hb.renda{background:var(--green)}
+  .hist-row .hb.gasto{background:var(--red)}
+  .hist-row .hv{width:150px;flex-shrink:0;text-align:right;color:var(--muted)}
+  .hist-legend{font-size:11px;color:var(--muted);margin-bottom:10px}
+  .hist-legend .d{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 4px 0 10px;vertical-align:middle}
+  @media(max-width:560px){.hist-row{flex-wrap:wrap}.hist-row .hv{width:100%;text-align:left}}
   @media(max-width:1024px){.grid{grid-template-columns:1fr}}
   @media(max-width:560px){body{padding:14px}.controls{flex-direction:column;align-items:stretch}.controls .field{width:100%}}
 </style>
@@ -92,7 +117,8 @@
       <p>Controle seu orçamento com base em suas próprias metas e rendimentos.</p>
     </div>
     <div class="toolbar">
-      <button class="btn" onclick="exportData()">Exportar</button>
+      <button class="btn" onclick="exportCSV()" title="Baixar os lançamentos em planilha (Excel)">Exportar CSV</button>
+      <button class="btn" onclick="exportData()" title="Backup de todos os dados">Backup</button>
       <button class="btn" onclick="document.getElementById('imp').click()">Importar</button>
       <input type="file" id="imp" accept="application/json" style="display:none" onchange="importData(event)">
     </div>
@@ -117,14 +143,27 @@
         <input type="text" id="expNome" placeholder="Nome do gasto">
         <select id="expCat"></select>
         <input type="number" id="expVal" placeholder="R$ 0,00" step="0.01" style="max-width:110px">
+        <input type="date" id="expDate" style="max-width:150px">
       </div>
       <button class="btn gold" style="width:100%;margin-bottom:14px" onclick="addExpense()">+ Adicionar gasto</button>
+      <input type="text" id="expSearch" class="search" placeholder="🔎 Buscar gasto..." oninput="render()">
       <div class="exp-list" id="expList"></div>
+
+      <div class="sub">Contas fixas (auto preenchimento)</div>
+      <div id="recList"></div>
+      <div class="expense-form" style="margin-top:8px">
+        <input type="text" id="recNome" placeholder="Ex: Aluguel, Luz...">
+        <select id="recCat"></select>
+        <input type="number" id="recVal" placeholder="R$ 0,00" step="0.01" style="max-width:110px">
+      </div>
+      <button class="btn block" onclick="addRecurring()">+ Salvar conta fixa</button>
+      <button class="btn gold block" onclick="fillRecurring()">Preencher este mês com as contas fixas</button>
     </div>
 
     <!-- Resumo -->
     <div class="card">
       <h2>Resumo</h2>
+      <div class="donut-wrap"><svg id="donutGastos" width="150" height="150" viewBox="0 0 42 42"></svg></div>
       <table>
         <thead><tr><th>Categoria</th><th>Budget</th><th>Gasto</th><th>Devo gastar</th><th>Utilizado</th></tr></thead>
         <tbody id="resumoBody"></tbody>
@@ -141,8 +180,27 @@
       <h2>Minhas Metas</h2>
       <div class="donut-wrap"><svg id="donut" width="160" height="160" viewBox="0 0 42 42"></svg></div>
       <div class="total-meta" id="totalMeta">Total: 100%</div>
+      <button class="btn block" style="margin-bottom:14px" onclick="normalizeMetas()">⚖️ Normalizar para 100%</button>
       <div id="metasBox"></div>
     </div>
+  </div>
+
+  <!-- Histórico -->
+  <div class="card section">
+    <h2>Histórico mês a mês</h2>
+    <div class="hist-legend"><span class="d" style="background:var(--green)"></span>Renda<span class="d" style="background:var(--red)"></span>Gasto</div>
+    <div id="histBox"></div>
+  </div>
+
+  <!-- Objetivos -->
+  <div class="card section">
+    <h2>Objetivos de economia</h2>
+    <div id="goalsBox"></div>
+    <div class="expense-form" style="margin-top:8px">
+      <input type="text" id="goalNome" placeholder="Ex: Reserva de emergência">
+      <input type="number" id="goalAlvo" placeholder="Meta R$" step="0.01" style="max-width:130px">
+    </div>
+    <button class="btn gold block" onclick="addGoal()">+ Criar objetivo</button>
   </div>
 </div>
 
@@ -164,8 +222,13 @@ function load(){
   let d={};
   try{d=JSON.parse(localStorage.getItem(STORE))||{}}catch(e){d={}}
   if(!Array.isArray(d.cats)||!d.cats.length){d.cats=DEFAULT_CATS.map(c=>({...c}))}
+  if(!Array.isArray(d.recurring))d.recurring=[];
+  if(!Array.isArray(d.objetivos))d.objetivos=[];
   return d;
 }
+function todayISO(){return new Date().toISOString().slice(0,10)}
+function monthFirstISO(){const k=document.getElementById('mesSel').value;const[mn,y]=k.split('/');const mi=MESES.indexOf(mn);return `${y}-${String(mi+1).padStart(2,'0')}-01`}
+function fmtData(iso){if(!iso)return '';const p=iso.split('-');return p.length===3?`${p[2]}/${p[1]}`:''}
 function slug(s){return (s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,''))||('cat'+Date.now())}
 function persist(){localStorage.setItem(STORE,JSON.stringify(db))}
 function brl(n){return 'R$ '+(n||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}
@@ -182,14 +245,14 @@ function initMonths(){
   refreshCatSelect();
 }
 function refreshCatSelect(){
-  const ec=document.getElementById('expCat');const prev=ec.value;
-  ec.innerHTML=CATS.map(c=>`<option value="${c.key}">${c.nome}</option>`).join('');
-  if(CATS.some(c=>c.key===prev))ec.value=prev;
+  const opts=CATS.map(c=>`<option value="${c.key}">${c.nome}</option>`).join('');
+  ['expCat','recCat'].forEach(id=>{const el=document.getElementById(id);if(!el)return;const prev=el.value;el.innerHTML=opts;if(CATS.some(c=>c.key===prev))el.value=prev;});
 }
 
 function loadMonth(){
   const m=cur();
   document.getElementById('renda').value=m.renda||'';
+  const dt=document.getElementById('expDate');if(dt&&!dt.value)dt.value=monthFirstISO();
   renderMetas();render();
 }
 function saveAndRender(){const m=cur();m.renda=parseFloat(document.getElementById('renda').value)||0;persist();render()}
@@ -198,12 +261,48 @@ function addExpense(){
   const nome=document.getElementById('expNome').value.trim();
   const cat=document.getElementById('expCat').value;
   const val=parseFloat(document.getElementById('expVal').value)||0;
+  const data=document.getElementById('expDate').value||monthFirstISO();
   if(!nome||val<=0){alert('Informe o nome e um valor maior que zero.');return}
-  cur().gastos.push({nome,cat,val});persist();
+  cur().gastos.push({nome,cat,val,data});persist();
   document.getElementById('expNome').value='';document.getElementById('expVal').value='';
   render();
 }
 function delExpense(i){cur().gastos.splice(i,1);persist();render()}
+
+// ---- Contas fixas (recorrentes) ----
+function addRecurring(){
+  const nome=document.getElementById('recNome').value.trim();
+  const cat=document.getElementById('recCat').value;
+  const val=parseFloat(document.getElementById('recVal').value)||0;
+  if(!nome||val<=0){alert('Informe o nome e o valor da conta fixa.');return}
+  db.recurring.push({nome,cat,val});persist();
+  document.getElementById('recNome').value='';document.getElementById('recVal').value='';
+  renderRecurring();
+}
+function delRecurring(i){db.recurring.splice(i,1);persist();renderRecurring()}
+function renderRecurring(){
+  const box=document.getElementById('recList');if(!box)return;
+  if(!db.recurring.length){box.innerHTML='<div class="empty">Nenhuma conta fixa salva.</div>';return}
+  box.innerHTML=db.recurring.map((r,i)=>{const c=CATS.find(x=>x.key===r.cat);const cor=c?c.cor:'#777';
+    return `<div class="rec"><span><span class="dot" style="background:${cor}"></span>${r.nome}</span>
+      <span>${brl(r.val)} <span class="x" onclick="delRecurring(${i})">✕</span></span></div>`;}).join('');
+}
+function fillRecurring(){
+  if(!db.recurring.length){alert('Cadastre contas fixas primeiro.');return}
+  const m=cur();let add=0;const data=monthFirstISO();
+  db.recurring.forEach(r=>{
+    const existe=m.gastos.some(g=>g.nome===r.nome&&g.cat===r.cat&&Math.abs(g.val-r.val)<0.01);
+    if(!existe){m.gastos.push({nome:r.nome,cat:r.cat,val:r.val,data});add++;}
+  });
+  persist();render();
+  alert(add>0?(add+' conta(s) fixa(s) lançada(s) neste mês.'):'As contas fixas já estavam lançadas neste mês.');
+}
+function normalizeMetas(){
+  const m=cur();const tot=CATS.reduce((a,c)=>a+(m.metas[c.key]||0),0);
+  if(tot===0){const eq=Math.round(100/CATS.length);CATS.forEach(c=>m.metas[c.key]=eq);}
+  else{let acc=0;CATS.forEach((c,i)=>{if(i===CATS.length-1){m.metas[c.key]=100-acc;}else{const v=Math.round((m.metas[c.key]||0)/tot*100);m.metas[c.key]=v;acc+=v;}});}
+  persist();renderMetas();render();
+}
 
 function renderMetas(){
   const m=cur();const box=document.getElementById('metasBox');
@@ -278,6 +377,52 @@ function donut(metas){
   });
   svg.innerHTML=s+`<text x="21" y="22" text-anchor="middle" font-size="6" fill="#f2f2f2" font-weight="700">100%</text>`;
 }
+function donutGastos(m){
+  const svg=document.getElementById('donutGastos');if(!svg)return;
+  const total=m.gastos.reduce((a,g)=>a+g.val,0);
+  if(total<=0){svg.innerHTML=`<circle cx="21" cy="21" r="15.915" fill="transparent" stroke="#383838" stroke-width="6"></circle><text x="21" y="22" text-anchor="middle" font-size="4.5" fill="#9a9a9a">sem gastos</text>`;return;}
+  let off=25,s='';
+  CATS.forEach(c=>{const g=m.gastos.filter(x=>x.cat===c.key).reduce((a,x)=>a+x.val,0);if(g<=0)return;const val=g/total*100;
+    s+=`<circle cx="21" cy="21" r="15.915" fill="transparent" stroke="${c.cor}" stroke-width="6" stroke-dasharray="${val} ${100-val}" stroke-dashoffset="${off}"></circle>`;off=(off-val+100)%100;});
+  svg.innerHTML=s+`<text x="21" y="20" text-anchor="middle" font-size="4" fill="#9a9a9a">gasto</text><text x="21" y="25.5" text-anchor="middle" font-size="4.5" fill="#f2f2f2" font-weight="700">${brl(total).replace('R$ ','R$')}</text>`;
+}
+
+// ---- Objetivos de economia ----
+function addGoal(){
+  const nome=document.getElementById('goalNome').value.trim();
+  const alvo=parseFloat(document.getElementById('goalAlvo').value)||0;
+  if(!nome||alvo<=0){alert('Informe o nome e a meta do objetivo.');return}
+  db.objetivos.push({nome,alvo,guardado:0});persist();
+  document.getElementById('goalNome').value='';document.getElementById('goalAlvo').value='';
+  renderGoals();
+}
+function delGoal(i){if(!confirm('Remover este objetivo?'))return;db.objetivos.splice(i,1);persist();renderGoals()}
+function addToGoal(i){
+  const v=parseFloat((prompt('Quanto guardar agora? (use negativo para retirar)','')||'').replace(',','.'));
+  if(isNaN(v))return;const o=db.objetivos[i];o.guardado=Math.max(0,(o.guardado||0)+v);persist();renderGoals();
+}
+function renderGoals(){
+  const box=document.getElementById('goalsBox');if(!box)return;
+  if(!db.objetivos.length){box.innerHTML='<div class="empty">Nenhum objetivo criado. Ex.: viagem, reserva de emergência.</div>';return}
+  box.innerHTML=db.objetivos.map((o,i)=>{const pct=o.alvo>0?Math.min(100,o.guardado/o.alvo*100):0;const done=o.guardado>=o.alvo;
+    return `<div class="goal">
+      <div class="gt"><span>${o.nome}</span><b>${pct.toFixed(0)}%</b></div>
+      <div class="gs">${brl(o.guardado)} de ${brl(o.alvo)}${done?' ✓ concluído':''}</div>
+      <div class="pbar"><span style="width:${pct}%;background:${done?'var(--green)':'var(--gold)'}"></span></div>
+      <div class="ga"><button class="btn" onclick="addToGoal(${i})">Guardar / retirar</button><button class="btn" onclick="delGoal(${i})">Excluir</button></div>
+    </div>`;}).join('');
+}
+
+// ---- Histórico mês a mês ----
+function renderHistory(){
+  const box=document.getElementById('histBox');if(!box)return;
+  const keys=monthKeys().filter(k=>{const d=db[k];return d&&((d.renda||0)>0||(d.gastos&&d.gastos.length))});
+  if(!keys.length){box.innerHTML='<div class="empty">Ainda não há meses com dados para comparar.</div>';return}
+  let max=0;const rows=keys.map(k=>{const d=db[k];const r=d.renda||0;const g=(d.gastos||[]).reduce((a,x)=>a+x.val,0);max=Math.max(max,r,g);return{k,r,g}});
+  box.innerHTML=rows.map(o=>`<div class="hist-row"><span class="hl">${o.k}</span>
+    <div class="hbars"><div class="hb renda" style="width:${max?o.r/max*100:0}%"></div><div class="hb gasto" style="width:${max?o.g/max*100:0}%"></div></div>
+    <span class="hv">${brl(o.r)} · ${brl(o.g)}</span></div>`).join('');
+}
 
 function render(){
   const m=cur();const renda=m.renda||0;
@@ -290,8 +435,9 @@ function render(){
     const devo=budget-gasto;
     const pct=budget>0?gasto/budget*100:0;
     const over=pct>100;
+    const barw=Math.min(100,pct);const barcor=over?'var(--red)':(pct>80?'var(--gold)':'var(--green)');
     return `<tr>
-      <td><span class="dot" style="background:${c.cor}"></span>${c.nome}</td>
+      <td><span class="dot" style="background:${c.cor}"></span>${c.nome}<div class="pbar"><span style="width:${barw}%;background:${barcor}"></span></div></td>
       <td>${brl(budget)}</td><td>${brl(gasto)}</td>
       <td class="${devo<0?'over':''}">${brl(devo)}</td>
       <td class="${over?'over':'ok'}">${pct.toFixed(1)}%</td>
@@ -302,12 +448,16 @@ function render(){
   document.getElementById('kTotal').textContent=brl(totalGasto);
   const ks=document.getElementById('kSaldo');ks.textContent=brl(saldo);ks.className='v '+(saldo<0?'over':'ok');
   document.getElementById('kPct').textContent=(renda>0?(totalGasto/renda*100):0).toFixed(0)+'%';
-  // gastos list
+  // gastos list (com data, busca e índice real)
   const list=document.getElementById('expList');
+  const q=(document.getElementById('expSearch').value||'').toLowerCase();
+  const itens=m.gastos.map((g,i)=>({g,i})).filter(o=>!q||o.g.nome.toLowerCase().includes(q));
   if(!m.gastos.length){list.innerHTML='<div class="empty">Você não possui gastos cadastrados</div>'}
-  else{list.innerHTML=m.gastos.map((g,i)=>{
-    const c=CATS.find(x=>x.key===g.cat);const cor=c?c.cor:'#777';
-    return `<div class="exp"><span><span class="dot" style="background:${cor}"></span>${g.nome}</span>
+  else if(!itens.length){list.innerHTML='<div class="empty">Nenhum gasto encontrado para a busca.</div>'}
+  else{list.innerHTML=itens.map(({g,i})=>{
+    const c=CATS.find(x=>x.key===g.cat);const cor=c?c.cor:'#777';const cn=c?c.nome:'';
+    const d=fmtData(g.data);
+    return `<div class="exp"><span><span class="dot" style="background:${cor}"></span>${g.nome}<div class="meta">${d?d+' · ':''}${cn}</div></span>
       <span>${brl(g.val)} <span class="x" onclick="delExpense(${i})">✕</span></span></div>`;
   }).join('')}
   // total metas
@@ -315,6 +465,21 @@ function render(){
   const tm=document.getElementById('totalMeta');
   tm.textContent='Total: '+totM+'%';tm.className='total-meta '+(totM===100?'good':'bad');
   donut(m.metas);
+  donutGastos(m);
+  renderRecurring();
+  renderHistory();
+  renderGoals();
+}
+
+function exportCSV(){
+  const rows=[['Competencia','Data','Descricao','Categoria','Valor']];
+  monthKeys().forEach(k=>{const d=db[k];if(!d||!d.gastos)return;
+    d.gastos.forEach(g=>{const c=CATS.find(x=>x.key===g.cat);
+      rows.push([k,g.data||'',g.nome,c?c.nome:g.cat,String((g.val||0).toFixed(2)).replace('.',',')]);});});
+  if(rows.length===1){alert('Não há gastos para exportar.');return}
+  const csv='﻿'+rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download='orcamento-gastos.csv';a.click();
 }
 
 function exportData(){
@@ -324,7 +489,7 @@ function exportData(){
 }
 function importData(e){
   const f=e.target.files[0];if(!f)return;const r=new FileReader();
-  r.onload=()=>{try{db=JSON.parse(r.result);if(!Array.isArray(db.cats)||!db.cats.length)db.cats=DEFAULT_CATS.map(c=>({...c}));CATS=db.cats;persist();refreshCatSelect();loadMonth();alert('Dados importados!')}catch(err){alert('Arquivo inválido.')}};
+  r.onload=()=>{try{db=JSON.parse(r.result);if(!Array.isArray(db.cats)||!db.cats.length)db.cats=DEFAULT_CATS.map(c=>({...c}));if(!Array.isArray(db.recurring))db.recurring=[];if(!Array.isArray(db.objetivos))db.objetivos=[];CATS=db.cats;persist();refreshCatSelect();loadMonth();alert('Dados importados!')}catch(err){alert('Arquivo inválido.')}};
   r.readAsText(f);
 }
 
